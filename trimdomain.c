@@ -50,7 +50,7 @@ static int	isDISP(const char *);
  *     trimdomain("abcde.my.domain:0.0", 8)   ->   "abcde.my.domain:0.0"
  */
 void
-trimdomain(char *fullhost, int hostsize)
+trimdomain(char *fullhost, size_t hostsize)
 {
 	static size_t dlen;
 	static int first = 1;
@@ -71,6 +71,12 @@ trimdomain(char *fullhost, int hostsize)
 
 	if (domain[0] == '\0')
 		return;
+
+	/*
+	 * Clamp hostsize down if it's out-of-bounds of fullhost, to avoid any
+	 * kind of out-of-bounds read in the below memchr().
+	 */
+	hostsize = strnlen(fullhost, hostsize);
 
 	s = fullhost;
 	end = s + hostsize + 1;

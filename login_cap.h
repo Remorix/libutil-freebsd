@@ -32,9 +32,13 @@
 #define LOGIN_MECLASS		"me"
 #define LOGIN_DEFSTYLE		"passwd"
 #define LOGIN_DEFSERVICE	"login"
+#ifndef _PATH_LOGIN_CONF
 #define _PATH_LOGIN_CONF	"/etc/login.conf"
+#endif
 #define _FILE_LOGIN_CONF	".login_conf"
+#ifndef _PATH_AUTHPROG
 #define _PATH_AUTHPROG		"/usr/libexec/login_"
+#endif
 
 #define LOGIN_SETGROUP		0x0001		/* set group */
 #define LOGIN_SETLOGIN		0x0002		/* set login (via setlogin) */

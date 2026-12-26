@@ -140,11 +140,23 @@ checkpath_allow_file(const char *path, char *resolved)
 
 	if (realpath(path, resolved) == NULL || stat(resolved, &sb) != 0)
 		return (1);
-	if (!S_ISDIR(sb.st_mode) && !S_ISREG(sb.st_mode)) {
+	if (!S_ISDIR(sb.st_mode) && !S_ISREG(sb.st_mode) && !S_ISSOCK(sb.st_mode)) {
 		errno = ENOTDIR;
 		return (1);
 	}
 	return (0);
+}
+
+static char *
+prependdevtopath(const char *path, char *buf, u_long buflen)
+{
+	u_long len;
+
+	if ((len = strlen(_PATH_DEV) + strlen(path) + 1) > buflen)
+		return NULL;
+	strncpy(buf, _PATH_DEV, len);
+	strncat(buf, path, len - sizeof(_PATH_DEV));
+	return (buf);
 }
 
 /*
@@ -155,14 +167,17 @@ struct statfs *
 getmntpoint(const char *name)
 {
 	struct stat devstat, mntdevstat;
-	char device[sizeof(_PATH_DEV) - 1 + MNAMELEN];
-	char *ddevname;
+	char *devname;
 	struct statfs *mntbuf, *statfsp;
-	int i, mntsize, isdev;
-	u_long len;
+	int i, isdev, mntsize;
+	char device[sizeof(_PATH_DEV) - 1 + MNAMELEN];
 
-	if (stat(name, &devstat) != 0)
-		return (NULL);
+	if (stat(name, &devstat) != 0) {
+		if (name[0] == '/' ||
+		    prependdevtopath(name, device, sizeof(device)) == NULL ||
+		    stat(device, &devstat) != 0)
+			return (NULL);
+	}
 	if (S_ISCHR(devstat.st_mode) || S_ISBLK(devstat.st_mode))
 		isdev = 1;
 	else
@@ -175,19 +190,21 @@ getmntpoint(const char *name)
 				continue;
 			return (statfsp);
 		}
-		ddevname = statfsp->f_mntfromname;
-		if (*ddevname != '/') {
-			if ((len = strlen(_PATH_DEV) + strlen(ddevname) + 1) >
-			    sizeof(statfsp->f_mntfromname) ||
-			    len > sizeof(device))
+		devname = statfsp->f_mntfromname;
+		if (*devname == '/') {
+			if (stat(devname, &mntdevstat) != 0)
 				continue;
-			strncpy(device, _PATH_DEV, len);
-			strncat(device, ddevname, len);
-			if (stat(device, &mntdevstat) == 0)
-				strncpy(statfsp->f_mntfromname, device, len);
+		} else {
+			devname = prependdevtopath(devname, device, sizeof(device));
+			if (devname == NULL ||
+			    strlen(devname) >= sizeof(statfsp->f_mntfromname))
+				continue;
+			if (stat(devname, &mntdevstat) != 0)
+				continue;
+			strlcpy(statfsp->f_mntfromname, devname,
+			    sizeof(statfsp->f_mntfromname));
 		}
-		if (stat(ddevname, &mntdevstat) == 0 &&
-		    S_ISCHR(mntdevstat.st_mode) &&
+		if ((S_ISCHR(mntdevstat.st_mode) || S_ISBLK(mntdevstat.st_mode)) &&
 		    mntdevstat.st_rdev == devstat.st_rdev)
 			return (statfsp);
 	}
